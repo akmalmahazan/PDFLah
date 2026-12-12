@@ -18,6 +18,8 @@ and saves the result with a normal browser download.
 | Rotate PDF | Rotate all pages 90° / 180° / 270° clockwise |
 | Delete / reorder pages | Thumbnails: drag (or ◀ ▶) to reorder, ✕ to delete |
 | Edit PDF | Add text, draw / sign, Cover box, delete objects, per-page edits |
+| Page numbers | `1`, `1 / 5` or `Page 1 of 5` in a corner or the middle of every page; stays upright on rotated pages |
+| Watermark | A see-through word (DRAFT, CONFIDENTIAL…) corner to corner on every page; light, medium or strong |
 | PDF → Word / PowerPoint / Excel | Keeps fonts, sizes, bold/italic, colours and positions (see below). Works in both versions |
 | Office → PDF / other formats *(full version)* | DOCX, XLSX, PPTX, DOC, XLS, PPT, ODT, ODS, ODP, RTF, CSV → PDF, DOCX, ODT, RTF, XLSX, ODS, CSV, PPTX, ODP or PNG, with LibreOffice WASM. You can add your own font files |
 
@@ -111,7 +113,7 @@ node tests/run.mjs --no-build          # test the existing dist/ without rebuild
 | File | What it checks |
 | --- | --- |
 | `tests/tables.test.mjs` | Quick logic tests (Node's built-in runner, no build or browser) for the table finder behind PDF → Word: grids, merged cells, filled boxes that aren't tables, text into the innermost table. `node --test tests/tables.test.mjs` |
-| `tests/e2e.mjs` | Every PDF tool and the editor; password-protected, 0-byte and fake (`.txt` renamed) PDFs show errors; the flatten regression (covered word not in `getTextContent()`); PDF → Word (both modes) / PowerPoint / Excel keep text, fonts, sizes, positions, page size, numbers, and escape markup-like text; ruled form tables become fillable Word tables; Any file → PDF combines PDFs, images, SVG, text and HTML and rejects binary, broken and unreadable files; a filename with HTML stays text; the right Office card/note for lite vs full; no requests to other origins; no CSP violations |
+| `tests/e2e.mjs` | Every PDF tool and the editor (page numbers and watermark too, including rotated pages and non-Latin text); password-protected, 0-byte and fake (`.txt` renamed) PDFs show errors; the flatten regression (covered word not in `getTextContent()`); PDF → Word (both modes) / PowerPoint / Excel keep text, fonts, sizes, positions, page size, numbers, and escape markup-like text; ruled form tables become fillable Word tables; Any file → PDF combines PDFs, images, SVG, text and HTML and rejects binary, broken and unreadable files; a filename with HTML stays text; the right Office card/note for lite vs full; no requests to other origins; no CSP violations |
 | `tests/office.mjs` | Full only: DOCX → PDF / ODT / RTF, impossible combinations refused, broken files and fake fonts rejected, an extra real font restarts the engine, the 240 MB prompt, cross-origin isolation, Any file → PDF with Word + HTML + PDF (the HTML's script and outside picture never load), two conversions at once queue up |
 | `tests/offline.mjs` | Service worker: reloads with the network off and runs merge, PDF → JPG, editor flatten, PDF → Word / Excel (and Office in full) |
 | `tests/fixtures/` | Small test files. `node tests/make-fixtures.mjs` regenerates most of them |

@@ -12,6 +12,8 @@ import { splitPdf } from './tools/split.js';
 import { rotatePdf } from './tools/rotate.js';
 import { loadOrganizer, saveOrganized } from './tools/organize.js';
 import * as editor from './tools/editor.js';
+import { addPageNumbers } from './tools/pagenumbers.js';
+import { addWatermark } from './tools/watermark.js';
 
 // Phase 2
 initMergeList('merge-file', 'merge-list');
@@ -43,6 +45,8 @@ tool('ed-prev', editor.prevPage, edAfter);
 tool('ed-next', editor.nextPage, edAfter);
 tool('ed-save', editor.saveKeepText, edAfter);
 tool('ed-flatten', editor.saveFlattened, edAfter);
+tool('num-btn', () => addPageNumbers('num-file', 'num-position', 'num-format'));
+tool('wm-btn', () => addWatermark('wm-file', 'wm-text', 'wm-strength'));
 
 // PDF -> Word / PowerPoint / Excel (pure JS, available in every build). Loaded on first use.
 const p2o = () => import('./tools/pdf2office.js');

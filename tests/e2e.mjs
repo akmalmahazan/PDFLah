@@ -151,6 +151,39 @@ f = await click('rotate-btn', { expectDownload: true });
 d = await PDFDocument.load(fs.readFileSync(f));
 ok(d.getPage(0).getRotation().angle === 0, 'rotate adds to existing rotation (90+270=0)');
 
+// ---------- Page numbers ----------
+await page.setInputFiles('#num-file', fx('a3.pdf'));
+await page.selectOption('#num-position', 'bottom-right');
+await page.selectOption('#num-format', 'words');
+f = await click('num-btn', { expectDownload: true });
+t = await pageTexts(f);
+ok(t.length === 3 && t.every((x, i) => x.includes(`Page ${i + 1} of 3`)), 'page numbers "Page n of 3" on every page: ' + t.join(' | '));
+await page.setInputFiles('#num-file', fx('rot90.pdf'));
+await page.selectOption('#num-format', 'plain');
+f = await click('num-btn', { expectDownload: true });
+d = await PDFDocument.load(fs.readFileSync(f));
+ok(d.getPage(0).getRotation().angle === 90 && (await pageTexts(f))[0].includes('1'), 'page numbers on a rotated page keep its rotation');
+await page.setInputFiles('#num-file', fx('locked.pdf'));
+await click('num-btn');
+ok(/password-protected/.test(await status()), 'page numbers encrypted -> ' + (await status()));
+
+// ---------- Watermark ----------
+await page.setInputFiles('#wm-file', fx('a3.pdf'));
+await page.fill('#wm-text', '  DRAFT  copy ');
+f = await click('wm-btn', { expectDownload: true });
+t = await pageTexts(f);
+ok(t.length === 3 && t.every((x) => x.includes('DRAFT copy')), 'watermark on every page, spaces tidied: ' + t.join(' | '));
+await page.fill('#wm-text', '   ');
+await click('wm-btn');
+ok(/Type the watermark text/.test(await status()), 'watermark empty text -> ' + (await status()));
+await page.fill('#wm-text', 'DRAFT ✓ 草稿');
+await click('wm-btn');
+ok(/basic Latin/.test(await status()), 'watermark non-Latin text -> ' + (await status()));
+await page.fill('#wm-text', '<img src=x onerror=alert(1)>');
+f = await click('wm-btn', { expectDownload: true });
+ok((await pageTexts(f))[0].includes('<img src=x onerror=alert(1)>') && (await page.locator('#status img').count()) === 0, 'watermark markup-like text stays plain text');
+await page.fill('#wm-text', 'CONFIDENTIAL');
+
 // ---------- Organize ----------
 await page.setInputFiles('#org-file', fx('a3.pdf'));
 await click('org-load');

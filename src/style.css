@@ -75,7 +75,7 @@ p { margin: 0; }
 a { color: inherit; text-decoration-thickness: 2px; text-underline-offset: 3px; }
 ::selection { background: var(--color-pages); color: var(--color-ink); }
 :focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
-button, select, input[type='file'], a { touch-action: manipulation; }
+button, select, input[type='file'], input[type='text'], a { touch-action: manipulation; }
 button { cursor: pointer; }
 button:disabled { cursor: wait; }
 
@@ -242,7 +242,7 @@ button:disabled { cursor: wait; }
 
 /* ---------- form controls ---------- */
 .field { display: grid; gap: var(--space-xs); font-size: var(--text-sm); font-weight: 600; color: var(--color-muted); }
-input[type='file'], select {
+input[type='file'], input[type='text'], select {
   width: 100%;
   min-height: 48px;
   font: 400 var(--text-base) var(--font-body);
@@ -252,6 +252,8 @@ input[type='file'], select {
   border-radius: 0;
 }
 input[type='file'] { padding: var(--space-2xs); cursor: pointer; }
+input[type='text'] { padding: 0 var(--space-sm); }
+input[type='text']::placeholder { color: var(--color-muted); opacity: 1; }
 input[type='file']::file-selector-button {
   min-height: 34px;
   margin-right: var(--space-sm);

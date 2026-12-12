@@ -52,7 +52,7 @@
           </li>
           <li>
             <a class="group group--edit" href="#edit">
-              <span class="group-list">Text, signature, cover box</span>
+              <span class="group-list">Text, signature, page numbers, watermark</span>
               <span class="group-name">Edit</span>
             </a>
           </li>
@@ -231,7 +231,7 @@
         <div class="section-head">
           <span class="bar bar--edit" aria-hidden="true"></span>
           <h2 id="edit-title">Edit</h2>
-          <p>Write on a page, sign it, or cover something up.</p>
+          <p>Write on a page, sign it, cover something up, or number and stamp every page.</p>
         </div>
 
         <div class="cells">
@@ -269,6 +269,56 @@
             </div>
             <p class="note note--warn"><strong>Covering is not deleting.</strong> With a normal save, text under a cover box
               can still be copied. Use “Flatten and save” to turn edited pages into images so it is really gone.</p>
+          </section>
+
+          <section class="cell" aria-labelledby="num-title">
+            <h3 id="num-title">Page numbers</h3>
+            <p class="hint">Numbers every page, upright even on turned pages.</p>
+            <label class="field">PDF file
+              <input type="file" id="num-file" accept="application/pdf,.pdf" />
+            </label>
+            <div class="split">
+              <label class="field">Position
+                <select id="num-position">
+                  <option value="bottom-center">Bottom middle</option>
+                  <option value="bottom-right">Bottom right</option>
+                  <option value="bottom-left">Bottom left</option>
+                  <option value="top-center">Top middle</option>
+                  <option value="top-right">Top right</option>
+                  <option value="top-left">Top left</option>
+                </select>
+              </label>
+              <label class="field">Style
+                <select id="num-format">
+                  <option value="plain">1</option>
+                  <option value="slash">1 / 5</option>
+                  <option value="words">Page 1 of 5</option>
+                </select>
+              </label>
+            </div>
+            <div class="actions"><button id="num-btn" type="button" class="btn btn--primary">Add page numbers</button></div>
+          </section>
+
+          <section class="cell" aria-labelledby="wm-title">
+            <h3 id="wm-title">Watermark</h3>
+            <p class="hint">A see-through word across the middle of every page.</p>
+            <label class="field">PDF file
+              <input type="file" id="wm-file" accept="application/pdf,.pdf" />
+            </label>
+            <div class="split">
+              <label class="field">Text
+                <input type="text" id="wm-text" value="CONFIDENTIAL" maxlength="40" autocomplete="off" spellcheck="false" />
+              </label>
+              <label class="field">Strength
+                <select id="wm-strength">
+                  <option value="light">Light</option>
+                  <option value="medium" selected>Medium</option>
+                  <option value="strong">Strong</option>
+                </select>
+              </label>
+            </div>
+            <div class="actions"><button id="wm-btn" type="button" class="btn btn--primary">Add watermark</button></div>
+            <p class="note">Basic Latin letters and numbers only. The watermark sits on top of the page, so it can be removed with a PDF editor.</p>
           </section>
         </div>
       </section>
