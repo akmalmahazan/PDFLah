@@ -3,6 +3,7 @@ import { PDFDocument } from 'pdf-lib';
 import { setStatus, download, getFiles, baseName } from '../lib/ui.js';
 import { readBytes, loadPdfBytes, pdfBlob } from '../lib/pdflib.js';
 import { openPdf, renderPage, closePdf } from '../lib/pdfjs.js';
+import { showSkeleton, revealThumbs } from '../lib/polish.js';
 
 const MAX_THUMB_PAGES = 500; // thumbnails for thousands of pages would eat all memory
 
@@ -74,6 +75,7 @@ export async function loadOrganizer(inputId, gridId) {
   const pdf = await openPdf(bytes.slice(0), file.name);
   try {
     if (pdf.numPages > MAX_THUMB_PAGES) throw new Error(`Too many pages to organize (max ${MAX_THUMB_PAGES})`);
+    showSkeleton(grid, pdf.numPages);
     const order = [];
     for (let n = 1; n <= pdf.numPages; n++) {
       setStatus(`Making thumbnails ${n}/${pdf.numPages}…`);
@@ -85,10 +87,14 @@ export async function loadOrganizer(inputId, gridId) {
       page.cleanup();
     }
     state = { file, bytes, order };
+  } catch (e) {
+    grid.replaceChildren(); // drop the skeleton tiles
+    throw e;
   } finally {
     await closePdf(pdf);
   }
   renderGrid(grid);
+  revealThumbs(grid);
   setStatus(`${file.name}: drag pages to reorder, ✕ to delete, then Save.`);
 }
 

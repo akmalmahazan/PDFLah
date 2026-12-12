@@ -5,6 +5,7 @@ import '@fontsource/karla/latin-400.css';
 import '@fontsource/karla/latin-600.css';
 import './style.css';
 import { tool } from './lib/ui.js';
+import { initPolish } from './lib/polish.js';
 import { initMergeList, mergePdfs } from './tools/merge.js';
 import { imagesToPdf } from './tools/img2pdf.js';
 import { pdfToJpgs } from './tools/pdf2img.js';
@@ -14,6 +15,8 @@ import { loadOrganizer, saveOrganized } from './tools/organize.js';
 import * as editor from './tools/editor.js';
 import { addPageNumbers } from './tools/pagenumbers.js';
 import { addWatermark } from './tools/watermark.js';
+
+initPolish();
 
 // Phase 2
 initMergeList('merge-file', 'merge-list');

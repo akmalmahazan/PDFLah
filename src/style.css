@@ -377,8 +377,97 @@ button.mini:disabled { opacity: 0.3; cursor: not-allowed; }
 .credits { font-size: var(--text-sm); color: var(--color-paper-2); }
 .footer :focus-visible { outline-color: var(--color-paper-3); }
 
+/* ---------- motion details (src/lib/polish.js). Same tokens, no new colours. ---------- */
+
+/* Buttons: a second label sits in the same spot as the first and swaps in place. */
+.btn-face { display: inline-grid; place-items: center; }
+.btn-face > * { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: var(--space-xs); transition: opacity 180ms ease, transform 260ms var(--ease-out), filter 180ms ease; }
+.btn-alt { opacity: 0; transform: translateY(70%); filter: blur(3px); }
+.btn[data-state='busy'] .btn-label, .btn[data-state='done'] .btn-label { opacity: 0; transform: translateY(-70%); filter: blur(3px); }
+.btn[data-state='busy'] .btn-alt, .btn[data-state='done'] .btn-alt { opacity: 1; transform: none; filter: blur(0); }
+/* Working…: a shimmer across the muted label, with a glow at the bright edge */
+.btn[data-state='busy'] .btn-alt {
+  background: linear-gradient(100deg, var(--color-muted) 0 35%, var(--color-ink) 45%, var(--color-paper-3) 50%, var(--color-ink) 55%, var(--color-muted) 65% 100%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: shimmer 1.4s linear infinite;
+}
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+/* Saved: the check draws itself */
+.draw-check { stroke-dasharray: 20; stroke-dashoffset: 20; }
+.btn[data-state='done'] .draw-check { animation: draw 420ms 120ms var(--ease-out) forwards; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+
+/* Confetti: little chips in the three group colours, each with an ink rule like .chip */
+.confetti { position: fixed; inset: 0; pointer-events: none; z-index: 50; overflow: hidden; }
+.confetti span { position: absolute; border: var(--rule-hair) solid var(--color-ink); will-change: transform, opacity; }
+
+/* Hero headline words (split by polish.js) */
+.hero h1 .word { display: inline-block; }
+
+/* Hero group tiles: tilt toward the cursor, glare follows it, a hard ink shadow; neighbours lift a little */
+.groups { perspective: 900px; }
+.groups li { position: relative; transition: transform 420ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.group {
+  position: relative; overflow: hidden;
+  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform 420ms cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 300ms var(--ease-out);
+}
+.group::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  background: radial-gradient(circle at var(--gx, 50%) var(--gy, 50%), rgba(255, 255, 255, 0.28), transparent 55%);
+  transition: opacity 240ms ease;
+}
+/* "Learn more" arrow: the stem stretches out and the head slides along */
+.group-arrow { position: absolute; right: var(--space-lg); bottom: var(--space-lg); overflow: visible; }
+.group-arrow path { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: square; transition: transform 320ms var(--ease-out); }
+.group-arrow .stem { transform-origin: 2px 10px; transform: scaleX(0.45); }
+.group-arrow .head { transform: translateX(-17px); }
+@media (hover: hover) and (pointer: fine) {
+  .groups li:hover { z-index: 2; transform: translate(-6px, -6px); }
+  .groups li:hover .group { box-shadow: 6px 6px 0 var(--color-ink); transition-duration: 120ms, 300ms; }
+  .groups li.near { transform: translate(-2px, -2px); }
+  .group:hover::after { opacity: 1; }
+  .group:hover .group-arrow .stem, .group:focus-visible .group-arrow .stem { transform: none; }
+  .group:hover .group-arrow .head, .group:focus-visible .group-arrow .head { transform: none; }
+}
+
+/* Text field with a clear button; the words dissolve on clear */
+.clearable { position: relative; display: block; }
+.clearable input { padding-right: 48px; }
+.clear-btn {
+  position: absolute; top: 50%; right: 4px;
+  display: grid; place-items: center;
+  width: 40px; height: 40px; padding: 0;
+  border: 0; border-radius: 0; background: transparent; color: var(--color-muted);
+  opacity: 0; transform: translateY(-50%) scale(0.6); filter: blur(2px); pointer-events: none;
+  transition: opacity 160ms ease, transform 220ms var(--ease-out), filter 160ms ease, color 140ms ease;
+  cursor: pointer;
+}
+.clearable.has-text .clear-btn { opacity: 1; transform: translateY(-50%) scale(1); filter: blur(0); pointer-events: auto; }
+.dissolve {
+  position: absolute; left: var(--space-sm); right: 48px; top: 50%; transform: translateY(-50%);
+  white-space: pre; overflow: hidden; pointer-events: none;
+  font: 400 var(--text-base) var(--font-body); color: var(--color-ink);
+}
+.dissolve span { display: inline-block; white-space: pre; }
+@media (hover: hover) and (pointer: fine) { .clear-btn:hover { color: var(--color-ink); } }
+
+/* Page organizer: skeleton tiles while thumbnails render */
+.thumb-skel {
+  width: calc(140px + 2 * var(--space-sm) + 4px); height: 160px;
+  border: var(--rule-bar) solid var(--color-rule);
+  background: linear-gradient(100deg, var(--color-paper-2) 30%, var(--color-paper-3) 50%, var(--color-paper-2) 70%) 0 0 / 250% 100%;
+  animation: shimmer 1.3s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
+  .btn-face > *, .group, .groups li, .group-arrow path, .clear-btn { transition: none; }
+  .btn[data-state='busy'] .btn-alt, .thumb-skel { animation: none; }
+  .btn[data-state='busy'] .btn-alt { color: var(--color-muted); background: none; }
+  .draw-check { stroke-dashoffset: 0; }
+  .group { transform: none; }
   .btn { transition: none; }
   .btn:active:not(:disabled) { transform: none; }
 }
