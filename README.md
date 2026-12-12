@@ -56,7 +56,7 @@ text lands within ~0.1 pt of the original (two-column layout, header/footer, bul
 | | Lite (hosted) | Full (local) |
 | --- | --- | --- |
 | PDF tools + editor | ✓ | ✓ |
-| PDF → Word / PowerPoint / Excel | ✓ | ✓ 
+| PDF → Word / PowerPoint / Excel | ✓ | ✓ |
 | Office → PDF / other formats (LibreOffice WASM) | — (shows a note instead) | ✓ |
 | Size | ~6 MB, no file over 3 MB | ~243 MB (engine: 141 MB + 95 MB) |
 | Commands | `npm run dev` · `npm run build` · `npm run preview` | `npm run dev:full` · `npm run build:full` · `npm run preview:full` |
@@ -110,7 +110,7 @@ node tests/run.mjs --no-build          # test the existing dist/ without rebuild
 
 | File | What it checks |
 | --- | --- |
-| `tests/tables.test.mjs` | Quick logic tests (Node's built-in runner, no build or browser) for the table finder behind PDF → Word: grids, merged cells, filled boxes that aren't tables, text into the innermost table. `node --test tests/` |
+| `tests/tables.test.mjs` | Quick logic tests (Node's built-in runner, no build or browser) for the table finder behind PDF → Word: grids, merged cells, filled boxes that aren't tables, text into the innermost table. `node --test tests/tables.test.mjs` |
 | `tests/e2e.mjs` | Every PDF tool and the editor; password-protected, 0-byte and fake (`.txt` renamed) PDFs show errors; the flatten regression (covered word not in `getTextContent()`); PDF → Word (both modes) / PowerPoint / Excel keep text, fonts, sizes, positions, page size, numbers, and escape markup-like text; ruled form tables become fillable Word tables; Any file → PDF combines PDFs, images, SVG, text and HTML and rejects binary, broken and unreadable files; a filename with HTML stays text; the right Office card/note for lite vs full; no requests to other origins; no CSP violations |
 | `tests/office.mjs` | Full only: DOCX → PDF / ODT / RTF, impossible combinations refused, broken files and fake fonts rejected, an extra real font restarts the engine, the 240 MB prompt, cross-origin isolation, Any file → PDF with Word + HTML + PDF (the HTML's script and outside picture never load), two conversions at once queue up |
 | `tests/offline.mjs` | Service worker: reloads with the network off and runs merge, PDF → JPG, editor flatten, PDF → Word / Excel (and Office in full) |
