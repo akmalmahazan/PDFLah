@@ -5,6 +5,7 @@ import '@fontsource/karla/latin-400.css';
 import '@fontsource/karla/latin-600.css';
 import './style.css';
 import { tool } from './lib/ui.js';
+import { initPolish } from './lib/polish.js';
 import { initMergeList, mergePdfs } from './tools/merge.js';
 import { imagesToPdf } from './tools/img2pdf.js';
 import { pdfToJpgs } from './tools/pdf2img.js';
@@ -12,6 +13,10 @@ import { splitPdf } from './tools/split.js';
 import { rotatePdf } from './tools/rotate.js';
 import { loadOrganizer, saveOrganized } from './tools/organize.js';
 import * as editor from './tools/editor.js';
+import { addPageNumbers } from './tools/pagenumbers.js';
+import { addWatermark } from './tools/watermark.js';
+
+initPolish();
 
 // Phase 2
 initMergeList('merge-file', 'merge-list');
@@ -43,6 +48,8 @@ tool('ed-prev', editor.prevPage, edAfter);
 tool('ed-next', editor.nextPage, edAfter);
 tool('ed-save', editor.saveKeepText, edAfter);
 tool('ed-flatten', editor.saveFlattened, edAfter);
+tool('num-btn', () => addPageNumbers('num-file', 'num-position', 'num-format'));
+tool('wm-btn', () => addWatermark('wm-file', 'wm-text', 'wm-strength'));
 
 // PDF -> Word / PowerPoint / Excel (pure JS, available in every build). Loaded on first use.
 const p2o = () => import('./tools/pdf2office.js');

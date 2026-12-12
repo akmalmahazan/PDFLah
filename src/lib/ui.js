@@ -1,4 +1,5 @@
 // Shared UI helpers. Every tool uses these so errors and downloads behave the same everywhere.
+import { animateStatus, buttonState, confetti } from './polish.js';
 
 const statusBox = document.getElementById('status');
 export const MAX_MB = 100;
@@ -10,13 +11,17 @@ export function setStatus(msg) {
     console.warn('No #status element:', msg);
     return;
   }
+  const wasHidden = statusBox.style.display !== 'block';
   statusBox.style.display = 'block';
   statusBox.dataset.kind = /^Error\b/.test(msg) ? 'error' : 'info'; // errors get the inverted ink style
   statusBox.textContent = msg;
+  animateStatus(statusBox, statusBox.dataset.kind, wasHidden, msg);
 }
 
 // Save a Blob to the user's device. Nothing is uploaded: the object URL only exists in this tab.
+let lastDownload = 0;
 export function download(blob, filename) {
+  lastDownload = performance.now();
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -54,13 +59,21 @@ export function tool(btnId, fn, { after } = {}) {
   if (!btn) throw new Error(`tool(): no button with id "${btnId}"`);
   btn.addEventListener('click', async () => {
     btn.disabled = true;
+    buttonState(btn, 'busy');
+    const started = performance.now();
+    let failed = false;
     try {
       await fn();
     } catch (e) {
+      failed = true;
       console.error(e);
       setStatus(`Error: ${e?.message || e}`);
     } finally {
       btn.disabled = false;
+      // Something was saved: a check on the button and a small burst. Errors shake the button.
+      const saved = !failed && lastDownload >= started;
+      buttonState(btn, failed ? 'error' : saved ? 'done' : '');
+      if (saved) confetti(btn);
       after?.();
     }
   });
