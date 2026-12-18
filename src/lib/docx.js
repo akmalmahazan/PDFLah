@@ -65,8 +65,7 @@ function layoutMargins(page) {
 }
 
 // ---------- tables (layout mode) ----------
-// A ruled table in the PDF becomes a real Word table lying exactly on the drawn grid: no borders or shading of
-// its own (the background picture still shows the PDF's lines and fills), page-positioned, exact row heights.
+// A ruled table in the PDF becomes a real Word table lying exactly on the drawn grid, page-positioned.
 // Text inside a cell goes in the cell, so the empty cells of a form can be filled in.
 
 const SPACER = '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr></w:p>';
@@ -76,7 +75,9 @@ const SPACER_PT = 1;
 function cellParas(cell, empty) {
   if (!cell.lines?.length) {
     const f = esc(empty.family), half = Math.max(2, Math.round(empty.size * 2));
-    return `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:ind w:left="60" w:right="0"/>` +
+    // Line no taller than the cell, so an empty row that may grow keeps its PDF height.
+    const line = pt2twip(Math.min(empty.size * LINE, cell.y1 - cell.y0));
+    return `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="${line}" w:lineRule="exact"/><w:ind w:left="60" w:right="0"/>` +
       `<w:rPr><w:rFonts w:ascii="${f}" w:hAnsi="${f}" w:cs="${f}" w:eastAsia="${f}"/><w:sz w:val="${half}"/><w:szCs w:val="${half}"/></w:rPr></w:pPr></w:p>`;
   }
   let prevY = null, prevSpacing = 0, xml = '';
@@ -111,25 +112,37 @@ function typingFont(table, page) {
   return pick(table.rows.flat().flatMap((c) => c.items || [])) || pick(page.items || []) || { family: 'Arial', size: 10 };
 }
 
+// Two kinds of table (see tableStyle in tables.js):
+//   self-drawn (table.style): Word draws the borders and shading; rows are "at least" their PDF height, so text
+//     that Word wraps makes the row taller instead of being cut off, and the table can be resized.
+//   on the picture: no borders of its own, exact row heights, so it stays on the lines drawn in the picture.
 function tableXml(table, page) {
   const X = table.xs.map(pt2twip), Y = table.ys.map(pt2twip);
   const empty = typingFont(table, page);
   const masters = new Set(table.rows.flat().filter((c) => c.mergeUp).map((c) => c.master));
+  const style = table.style;
   const rows = table.rows.map((row, r) => {
     const cells = row.map((c) => {
       const span = c.c1 - c.c0 > 1 ? `<w:gridSpan w:val="${c.c1 - c.c0}"/>` : '';
       const merge = c.mergeUp ? '<w:vMerge/>' : masters.has(c) ? '<w:vMerge w:val="restart"/>' : '';
+      const fill = (c.mergeUp ? c.master : c).fill;
+      const shd = fill ? `<w:shd w:val="clear" w:color="auto" w:fill="${fill}"/>` : '';
       const valign = c.mergeUp || c.lines?.length ? '' : '<w:vAlign w:val="center"/>';
       const body = c.mergeUp ? SPACER : cellParas(c, empty);
-      return `<w:tc><w:tcPr><w:tcW w:w="${X[c.c1] - X[c.c0]}" w:type="dxa"/>${span}${merge}${valign}</w:tcPr>${body}</w:tc>`;
+      return `<w:tc><w:tcPr><w:tcW w:w="${X[c.c1] - X[c.c0]}" w:type="dxa"/>${span}${merge}${shd}${valign}</w:tcPr>${body}</w:tc>`;
     }).join('');
-    return `<w:tr><w:trPr><w:trHeight w:val="${Math.max(1, Y[r + 1] - Y[r])}" w:hRule="exact"/></w:trPr>${cells}</w:tr>`;
+    // Word adds the border's width on top of an "at least" height.
+    const h = Y[r + 1] - Y[r] - (style ? pt2twip(style.border.pt) : 0);
+    return `<w:tr><w:trPr><w:trHeight w:val="${Math.max(1, h)}" w:hRule="${style ? 'atLeast' : 'exact'}"/></w:trPr>${cells}</w:tr>`;
   }).join('');
-  const nil = ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map((b) => `<w:${b} w:val="nil"/>`).join('');
+  const line = style
+    ? `w:val="single" w:sz="${Math.min(96, Math.max(2, Math.round(style.border.pt * 8)))}" w:space="0" w:color="${style.border.color}"`
+    : 'w:val="nil"'; // Word border width is in eighths of a point (2..96)
+  const borders = ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map((b) => `<w:${b} ${line}/>`).join('');
   return '<w:tbl><w:tblPr>' +
     `<w:tblpPr w:leftFromText="0" w:rightFromText="0" w:topFromText="0" w:bottomFromText="0" w:horzAnchor="page" w:vertAnchor="page" w:tblpX="${X[0]}" w:tblpY="${Y[0]}"/>` +
     `<w:tblOverlap w:val="overlap"/><w:tblW w:w="${X.at(-1) - X[0]}" w:type="dxa"/><w:tblLayout w:type="fixed"/>` +
-    `<w:tblBorders>${nil}</w:tblBorders><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar>` +
+    `<w:tblBorders>${borders}</w:tblBorders><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar>` +
     `<w:tblLook w:val="0000"/></w:tblPr><w:tblGrid>${X.slice(1).map((x, k) => `<w:gridCol w:w="${x - X[k]}"/>`).join('')}</w:tblGrid>${rows}</w:tbl>`;
 }
 

@@ -2,7 +2,7 @@
 // plus a picture of everything that ISN'T text (lines, tables, images, shapes).
 // Used by the PDF -> Word / PowerPoint / Excel converters.
 import { pdfjsLib, safeViewport } from './pdfjs.js';
-import { findRules, findTables } from './tables.js';
+import { findRules, findTables, tableStyle } from './tables.js';
 
 const { OPS, Util } = pdfjsLib;
 const TEXT_OPS = new Set([OPS.showText, OPS.showSpacedText, OPS.nextLineShowText, OPS.nextLineSetSpacingShowText]);
@@ -184,8 +184,21 @@ export async function analyzePage(page, { withBackground = true, withColors = tr
       }
       fullCanvas.width = fullCanvas.height = 0;
     }
-    if (withTables) tables = findTables(findRules(bgData, bgCanvas.width, bgCanvas.height, s));
-    if (withBackground && !isBlank(bgData)) background = bgCanvas;
+    let bg = bgData;
+    if (withTables) {
+      tables = findTables(findRules(bgData, bgCanvas.width, bgCanvas.height, s));
+      // Plain tables are drawn by Word (borders, shading): take them out of the picture so they can grow and move.
+      // Decide for every table first, then paint, so a table inside another is judged on the original picture.
+      for (const t of tables) t.style = tableStyle(bgData, bgCanvas.width, bgCanvas.height, s, t);
+      const ctx = bgCanvas.getContext('2d');
+      for (const t of tables.filter((t) => t.style)) {
+        const pad = t.style.border.pt + 1;
+        ctx.fillStyle = `#${t.style.around}`;
+        ctx.fillRect((t.x0 - pad) * s, (t.y0 - pad) * s, (t.x1 - t.x0 + 2 * pad) * s, (t.y1 - t.y0 + 2 * pad) * s);
+      }
+      if (tables.some((t) => t.style)) bg = ctx.getImageData(0, 0, bgCanvas.width, bgCanvas.height).data;
+    }
+    if (withBackground && !isBlank(bg)) background = bgCanvas;
     else bgCanvas.width = bgCanvas.height = 0;
   }
 

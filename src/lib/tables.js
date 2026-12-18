@@ -173,3 +173,69 @@ export function assignItems(tables, items) {
   }
   return { tables, rest };
 }
+
+// ---------- tables Word can draw itself ----------
+// A table whose cells are plain (one colour each, nothing drawn inside) can be taken out of the page picture and
+// drawn by Word instead: real borders and cell shading, so it can grow and be resized like any Word table.
+
+const hex = (data, i) => [data[i], data[i + 1], data[i + 2]].map((v) => v.toString(16).padStart(2, '0')).join('');
+
+// The colour covering a box (in pt), or null if something is drawn in it. undefined if the box has no pixels.
+function plainColor(data, width, height, scale, x0, y0, x1, y1) {
+  const px0 = Math.max(0, Math.ceil(x0 * scale)), px1 = Math.min(width, Math.floor(x1 * scale));
+  const py0 = Math.max(0, Math.ceil(y0 * scale)), py1 = Math.min(height, Math.floor(y1 * scale));
+  const count = new Map();
+  let n = 0;
+  for (let y = py0; y < py1; y++) {
+    for (let x = px0; x < px1; x++) {
+      const i = (y * width + x) * 4;
+      const k = ((data[i] >> 3) << 10) | ((data[i + 1] >> 3) << 5) | (data[i + 2] >> 3);
+      const c = count.get(k);
+      if (c) c.n++;
+      else count.set(k, { n: 1, i });
+      n++;
+    }
+  }
+  if (!n) return undefined;
+  const top = [...count.values()].sort((a, b) => b.n - a.n)[0];
+  return top.n >= n * 0.998 ? hex(data, top.i) : null;
+}
+
+/**
+ * Can Word draw this table itself? Looks at the page picture without text (RGBA, `scale` px per pt).
+ * Returns null if not (a cell holds a drawing, or the table sits on a busy background), else
+ * { border: { pt, color }, around } (`around`: the colour to paint over the table in the picture),
+ * and sets `fill` (hex) on each cell shaded differently from its surroundings.
+ */
+export function tableStyle(data, width, height, scale, table) {
+  // The rule's thickness and colour, measured across the top rule in the middle of the first cell.
+  const first = table.rows[0][0];
+  const px = Math.round(((first.x0 + first.x1) / 2) * scale);
+  let ink = 0, darkest = -1, darkestLum = 256;
+  for (let y = Math.max(0, Math.round((table.y0 - 3) * scale)); y <= Math.min(height - 1, Math.round((table.y0 + 3) * scale)); y++) {
+    const i = (y * width + px) * 4;
+    const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+    if (lum < DARK) ink++;
+    if (lum < darkestLum) [darkestLum, darkest] = [lum, i];
+  }
+  if (!ink) return null;
+  const border = { pt: ink / scale, color: hex(data, darkest) };
+
+  const out = [
+    [table.x0 - 5, table.y0 - 5, table.x1 + 5, table.y0 - 2], [table.x0 - 5, table.y1 + 2, table.x1 + 5, table.y1 + 5],
+    [table.x0 - 5, table.y0, table.x0 - 2, table.y1], [table.x1 + 2, table.y0, table.x1 + 5, table.y1],
+  ].map((b) => plainColor(data, width, height, scale, ...b)).filter((c) => c !== undefined);
+  const around = out[0] ?? 'ffffff';
+  if (out.some((c) => c !== around)) return null;
+
+  const m = border.pt / 2 + 1.5; // stay clear of the rules and their soft edges
+  const fills = new Map();
+  for (const c of table.rows.flat()) {
+    if (c.mergeUp) continue;
+    const color = plainColor(data, width, height, scale, c.x0 + m, c.y0 + m, c.x1 - m, c.y1 - m);
+    if (color === null) return null;
+    if (color && color !== around) fills.set(c, color);
+  }
+  for (const [c, color] of fills) c.fill = color;
+  return { border, around };
+}

@@ -1,7 +1,7 @@
 // Fast checks of the table finder behind PDF -> Word (no browser, no build): node --test tests/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { findRules, findTables, assignItems } from '../src/lib/tables.js';
+import { findRules, findTables, assignItems, tableStyle } from '../src/lib/tables.js';
 
 // A white RGBA bitmap (1 px per pt) with black 1 px lines / filled boxes drawn on it.
 function bitmap(w, h, draw) {
@@ -66,4 +66,36 @@ test('text goes into its cell; the innermost table wins; text across a column li
   assert.deepEqual(tables[1].rows[0][0].items, [label]);
   assert.deepEqual(tables[0].rows[1][0].items, [outside]);
   assert.deepEqual(rest, [across]);
+});
+
+// A 2 x 2 grid of black 1 px lines; `fill` paints the top-left cell's inside.
+function grid(extra = () => {}) {
+  return bitmap(200, 120, (pen) => {
+    for (const y of [20, 50, 80]) pen.hline(y, 10, 190);
+    for (const x of [10, 100, 190]) pen.vline(x, 20, 80);
+    extra(pen);
+  });
+}
+
+test('a plain grid can draw itself: black 1 pt borders, white around it, no fills', () => {
+  const b = grid();
+  const [t] = tablesIn(b);
+  const s = tableStyle(b.data, b.w, b.h, 1, t);
+  assert.deepEqual(s, { border: { pt: 1, color: '000000' }, around: 'ffffff' });
+  assert.ok(t.rows.flat().every((c) => !c.fill));
+});
+
+test('a shaded cell keeps its colour as the Word cell fill', () => {
+  const b = grid();
+  for (let y = 21; y < 50; y++) for (let x = 11; x < 100; x++) { const i = (y * b.w + x) * 4; b.data[i] = 204; b.data[i + 1] = 255; b.data[i + 2] = 255; }
+  const [t] = tablesIn(b);
+  assert.ok(tableStyle(b.data, b.w, b.h, 1, t));
+  assert.equal(t.rows[0][0].fill, 'ccffff');
+  assert.equal(t.rows[0][1].fill, undefined);
+});
+
+test('a drawing inside a cell (a tick box) means the table stays on the page picture', () => {
+  const b = grid(({ box }) => box(130, 60, 136, 66));
+  const [t] = tablesIn(b);
+  assert.equal(tableStyle(b.data, b.w, b.h, 1, t), null);
 });
