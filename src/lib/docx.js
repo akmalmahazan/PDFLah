@@ -47,9 +47,11 @@ const MIN_LINE = 0.8; // tightest line height (x font size) we shrink to before 
 // Line height and space before for a paragraph whose baseline must land at `y`, below a line with baseline
 // `prevY` (null: the first line, measured from `top`). Lines packed tighter than LINE (a small footer) get a
 // shorter line instead of overlapping the one above. `before` < 0 means it can't fit even at MIN_LINE.
+// The first line keeps its full height: nothing above it to collide with, and Word clips the tops of letters
+// in a shortened line (text touching a cell's top edge lost its tops).
 function placeLine(y, size, prevY, prevSpacing, top = 0) {
   const room = prevY === null ? y - top : y - prevY - (1 - WORD_BASELINE) * prevSpacing;
-  const spacing = Math.max(MIN_LINE * size, Math.min(LINE * size, room / WORD_BASELINE));
+  const spacing = prevY === null ? LINE * size : Math.max(MIN_LINE * size, Math.min(LINE * size, room / WORD_BASELINE));
   return { spacing, before: room - WORD_BASELINE * spacing };
 }
 
@@ -80,6 +82,7 @@ function layoutMargins(page) {
 
 const SPACER = '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr></w:p>';
 const SPACER_PT = 1;
+const ANCHOR_PT = 1; // the tiny paragraph at the top of a layout page that holds its tables and background
 
 // Lines of text inside a cell, placed like layout-mode paragraphs but measured from the cell's top-left corner.
 function cellParas(cell, empty) {
@@ -161,13 +164,19 @@ function layoutPage(page, bgRelId, n, isLast) {
   const bg = bgRelId ? backgroundXml(page, bgRelId, n) : '';
   const pageSect = isLast ? '' : sectPr(page, margins);
 
+  // The page starts with its floating tables (1 pt spacers between them, or Word merges two tables in a row),
+  // then one tiny anchor paragraph that holds them and the background picture. A floating table must not sit
+  // in front of a text paragraph: Word lets that paragraph wrap beside the table and can drop its space before
+  // (a footer under a full-page table ended up squeezed next to it, or at the top of the page).
+  const headPt = Math.max(0, tables.length - 1) * SPACER_PT + ANCHOR_PT;
+
   // Decide paragraph vs frame first, so we know which paragraph is the page's last one (it carries the section).
   // Word moves text out of the way of a floating table, so a line that would touch one is pinned in a frame.
   let prevY = null, prevSpacing = 0;
   const items = lines.map((line) => {
     const top = line.y - WORD_BASELINE * line.size * LINE, bottom = top + line.size * LINE;
     if (tables.some((t) => bottom > t.y0 && top < t.y1)) return { line, frame: true };
-    const { spacing, before } = placeLine(line.y, line.size, prevY, prevSpacing);
+    const { spacing, before } = placeLine(line.y, line.size, prevY, prevSpacing, headPt);
     if (before < -0.5) return { line, frame: true };
     prevY = line.y;
     prevSpacing = spacing;
@@ -175,43 +184,23 @@ function layoutPage(page, bgRelId, n, isLast) {
   });
   const lastPara = items.findLastIndex((it) => !it.frame);
 
-  // The background picture rides on the first normal paragraph (never a frame or a table cell).
-  // A floating table sits in front of a paragraph on its page; its position doesn't depend on which one.
-  // Each table gets its own paragraph where possible (two tables in a row would merge into one in Word).
-  const anchors = new Map();
+  // The gap above each line goes in the paragraph above as "space after", not in its own "space before":
+  // Word treats space before as part of the paragraph, so when it runs past a floating table Word moves the
+  // paragraph (beside the table, or below it and onto the next page).
   const paras = items.flatMap((it, i) => (it.frame ? [] : [i]));
-  const used = new Set();
-  for (const t of tables) {
-    const i = paras.find((p) => !used.has(p) && items[p].line.y > t.y0) ?? paras.findLast((p) => !used.has(p)) ?? (lastPara >= 0 ? lastPara : -1);
-    used.add(i);
-    if (!anchors.has(i)) anchors.set(i, []);
-    anchors.get(i).push(t);
-  }
-  // Several tables before one paragraph: a 1 pt spacer between them, taken off that paragraph's space before.
-  const tablesBefore = (i) => {
-    const list = anchors.get(i) || [];
-    if (i >= 0 && list.length > 1) items[i].before = Math.max(0, items[i].before - (list.length - 1) * SPACER_PT);
-    return list.map((t) => tableXml(t, page)).join(SPACER);
-  };
-
-  let xml = '';
+  const after = (i) => { const next = paras.find((p) => p > i); return next === undefined ? 0 : items[next].before; };
+  let xml = tables.map((t) => tableXml(t, page)).join(SPACER) +
+    `<w:p><w:pPr><w:spacing w:before="0" w:after="${pt2twip(after(-1))}" w:line="${pt2twip(ANCHOR_PT)}" w:lineRule="exact"/>${lastPara < 0 ? pageSect : ''}</w:pPr>` +
+    `${bg}<w:r><w:rPr><w:sz w:val="2"/></w:rPr><w:t></w:t></w:r></w:p>`;
   items.forEach((it, i) => {
-    const sect = i === lastPara ? pageSect : '';
     if (it.frame) { xml += frameXml(it.line); return; }
-    xml += tablesBefore(i);
     const segs = it.line.segments;
     const tabs = segs.length > 1
       ? `<w:tabs>${segs.slice(1).map((s) => `<w:tab w:val="left" w:pos="${pt2twip(s.x - left)}"/>`).join('')}</w:tabs>` : '';
     const runs = segs.map((seg, si) => (si ? '<w:r><w:tab/></w:r>' : '') + seg.runs.map((r) => runXml(r)).join('')).join('');
-    xml += `<w:p><w:pPr>${tabs}<w:spacing w:before="${pt2twip(it.before)}" w:after="0" w:line="${pt2twip(it.spacing)}" w:lineRule="exact"/>` +
-      `<w:ind w:left="${pt2twip(segs[0].x - left)}" w:right="0"/>${sect}</w:pPr>${i === paras[0] ? bg : ''}${runs}</w:p>`;
+    xml += `<w:p><w:pPr>${tabs}<w:spacing w:before="0" w:after="${pt2twip(after(i))}" w:line="${pt2twip(it.spacing)}" w:lineRule="exact"/>` +
+      `<w:ind w:left="${pt2twip(segs[0].x - left)}" w:right="0"/>${i === lastPara ? pageSect : ''}</w:pPr>${runs}</w:p>`;
   });
-
-  if (lastPara < 0) {
-    // No text, or text only in frames: one tiny paragraph carries the background and the section.
-    xml += tablesBefore(-1);
-    xml += `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/>${pageSect}</w:pPr>${bg}<w:r><w:rPr><w:sz w:val="2"/></w:rPr><w:t></w:t></w:r></w:p>`;
-  }
   return xml;
 }
 

@@ -297,6 +297,11 @@ ok(/<w:tblBorders><w:top w:val="nil"\/>/.test(outer) && /w:hRule="exact"/.test(o
 ok(/<w:vMerge w:val="restart"\/>/.test(inner) && /Sign here/.test(inner), 'Word table: a cell spanning 2 rows is merged');
 ok(outer && !/Sign here/.test(outer), 'Word table inside a table: the inner table gets its own text');
 ok(/Applicant form/.test(xmlText(xml.replace(/<w:tbl>[\s\S]*?<\/w:tbl>/g, ''))) && /Notes below the table/.test(xml), 'Word: text outside tables stays page text');
+// Word lets the paragraph right after a floating table wrap beside it, and moves a paragraph whose "space before"
+// runs past a table (text below a table ended up squeezed beside it, or a page's footer at the top of the page).
+const afterTables = xml.match(/<\/w:tbl><w:p>[\s\S]*?<\/w:p>/g) || [];
+ok(afterTables.length > 0 && afterTables.every((p) => !/<w:t[ >][^<]/.test(p)), 'Word: each table is held by an empty paragraph, never by a line of text');
+ok(!/w:before="[1-9]/.test(xml.replace(/<w:tbl>[\s\S]*?<\/w:tbl>/g, '')), 'Word: page text has no "space before" (the gap is the line above\'s "space after")');
 
 await page.setInputFiles('#p2o-file', fx('table.pdf'));
 f = await click('p2o-ppt', { expectDownload: true });
