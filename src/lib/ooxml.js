@@ -31,6 +31,7 @@ export const REL = {
   image: 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/image',
   styles: 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles',
   settings: 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings',
+  footer: 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer',
   slide: 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide',
   slideMaster: 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster',
   slideLayout: 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout',

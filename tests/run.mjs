@@ -1,7 +1,7 @@
 // Test runner.
 //   npm test          -> builds the lite version, serves it with production headers, runs e2e + offline
 //   npm run test:full -> builds the full version (Office), runs e2e + office + offline
-//   both first run the quick logic tests (tests/tables.test.mjs, Node built-in runner)
+//   both first run the quick logic tests (tests/*.test.mjs, Node built-in runner)
 //   add --no-build to test the existing dist/ (or dist-full/) without rebuilding
 import { spawn, spawnSync } from 'node:child_process';
 import path from 'node:path';
@@ -22,7 +22,7 @@ const node = (args) => new Promise((resolve) => {
 
 // Quick logic tests first (no build, no browser): a broken table finder fails in a second, not after the build.
 console.log('\n=== unit tests (node --test) ===');
-if (spawnSync(process.execPath, ['--test', path.join(here, 'tables.test.mjs')], { cwd: root, stdio: 'inherit' }).status !== 0) process.exit(1);
+if (spawnSync(process.execPath, ['--test', path.join(here, 'tables.test.mjs'), path.join(here, 'docx.test.mjs')], { cwd: root, stdio: 'inherit' }).status !== 0) process.exit(1);
 
 if (!process.argv.includes('--no-build')) {
   console.log(`\n=== Building ${FULL ? 'full (with Office)' : 'lite'} version ===`);

@@ -17,22 +17,27 @@ function runXml(run, extra = '') {
     `<w:t xml:space="preserve">${esc(run.str)}</w:t></w:r>`;
 }
 
-function sectPr(page, margins = { t: 0, r: 0, b: 0, l: 0 }) {
+// `footer`: { relId, bottom } (bottom: pt from the page's bottom edge to the footer's last line).
+function sectPr(page, margins = { t: 0, r: 0, b: 0, l: 0 }, footer = null) {
   const portrait = page.height >= page.width;
-  return `<w:sectPr><w:pgSz w:w="${pt2twip(page.width)}" w:h="${pt2twip(page.height)}"${portrait ? '' : ' w:orient="landscape"'}/>` +
-    `<w:pgMar w:top="${pt2twip(margins.t)}" w:right="${pt2twip(margins.r)}" w:bottom="${pt2twip(margins.b)}" w:left="${pt2twip(margins.l)}" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr>`;
+  const ref = footer ? `<w:footerReference w:type="default" r:id="${footer.relId}"/>` : '';
+  return `<w:sectPr>${ref}<w:pgSz w:w="${pt2twip(page.width)}" w:h="${pt2twip(page.height)}"${portrait ? '' : ' w:orient="landscape"'}/>` +
+    `<w:pgMar w:top="${pt2twip(margins.t)}" w:right="${pt2twip(margins.r)}" w:bottom="${pt2twip(margins.b)}" w:left="${pt2twip(margins.l)}" w:header="0" w:footer="${pt2twip(footer?.bottom || 0)}" w:gutter="0"/></w:sectPr>`;
 }
 
-function backgroundXml(page, relId, n) {
-  const cx = pt2emu(page.width), cy = pt2emu(page.height);
+// The page picture from `y0` to `y1` (pt from the top), at its place on the page. `id` is unique in the document.
+function backgroundXml(page, relId, n, id = n, y0 = 0, y1 = page.height) {
+  const cx = pt2emu(page.width), cy = pt2emu(y1 - y0);
+  const cut = (pt) => Math.round((pt / page.height) * 100000); // srcRect is in 1/1000 of a percent
+  const crop = (y0 > 0 ? ` t="${cut(y0)}"` : '') + (y1 < page.height ? ` b="${cut(page.height - y1)}"` : '');
   return '<w:r><w:drawing>' +
-    `<wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="${n}" behindDoc="1" locked="1" layoutInCell="1" allowOverlap="1">` +
+    `<wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="${id}" behindDoc="1" locked="1" layoutInCell="1" allowOverlap="1">` +
     '<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionH>' +
-    '<wp:positionV relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionV>' +
+    `<wp:positionV relativeFrom="page"><wp:posOffset>${pt2emu(y0)}</wp:posOffset></wp:positionV>` +
     `<wp:extent cx="${cx}" cy="${cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/>` +
-    `<wp:docPr id="${n}" name="Page ${n} background"/><wp:cNvGraphicFramePr/>` +
-    `<a:graphic><a:graphicData uri="${NS.pic}"><pic:pic><pic:nvPicPr><pic:cNvPr id="${n}" name="page${n}"/><pic:cNvPicPr/></pic:nvPicPr>` +
-    `<pic:blipFill><a:blip r:embed="${relId}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
+    `<wp:docPr id="${id}" name="Page ${n} background"/><wp:cNvGraphicFramePr/>` +
+    `<a:graphic><a:graphicData uri="${NS.pic}"><pic:pic><pic:nvPicPr><pic:cNvPr id="${id}" name="page${n}"/><pic:cNvPicPr/></pic:nvPicPr>` +
+    `<pic:blipFill><a:blip r:embed="${relId}"/>${crop && `<a:srcRect${crop}/>`}<a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
     `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>` +
     '</pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>';
 }
@@ -56,14 +61,14 @@ function placeLine(y, size, prevY, prevSpacing, top = 0) {
 }
 
 // A line pinned at an absolute spot. Only used as a fallback (Word shows a frame's outline while you edit it).
-function frameXml(line, extraPPr = '') {
-  return line.segments.map((seg, i) => {
+function frameXml(line) {
+  return line.segments.map((seg) => {
     const lineH = seg.size * LINE;
     const top = seg.y - lineH * WORD_BASELINE;
     return '<w:p><w:pPr>' +
       `<w:framePr w:hSpace="0" w:vSpace="0" w:wrap="around" w:hAnchor="page" w:vAnchor="page" w:x="${pt2twip(seg.x)}" w:y="${pt2twip(Math.max(0, top))}"/>` +
       `<w:spacing w:before="0" w:after="0" w:line="${pt2twip(lineH)}" w:lineRule="exact"/><w:ind w:left="0" w:right="0"/>` +
-      (i === line.segments.length - 1 ? extraPPr : '') + '</w:pPr>' + seg.runs.map((r) => runXml(r)).join('') + '</w:p>';
+      '</w:pPr>' + seg.runs.map((r) => runXml(r)).join('') + '</w:p>';
   }).join('');
 }
 
@@ -81,8 +86,7 @@ function layoutMargins(page) {
 // Text inside a cell goes in the cell, so the empty cells of a form can be filled in.
 
 const SPACER = '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr></w:p>';
-const SPACER_PT = 1;
-const ANCHOR_PT = 1; // the tiny paragraph at the top of a layout page that holds its tables and background
+const ANCHOR_PT = 1; // height of the empty paragraphs that hold a layout page's tables and background
 
 // Lines of text inside a cell, placed like layout-mode paragraphs but measured from the cell's top-left corner.
 function cellParas(cell, empty) {
@@ -156,52 +160,97 @@ function tableXml(table, page) {
     `<w:tblLook w:val="0000"/></w:tblPr><w:tblGrid>${X.slice(1).map((x, k) => `<w:gridCol w:w="${x - X[k]}"/>`).join('')}</w:tblGrid>${rows}</w:tbl>`;
 }
 
-function layoutPage(page, bgRelId, n, isLast) {
-  const lines = page.lines;
-  const tables = page.tables || [];
-  const margins = layoutMargins(page);
-  const left = margins.l;
-  const bg = bgRelId ? backgroundXml(page, bgRelId, n) : '';
-  const pageSect = isLast ? '' : sectPr(page, margins);
+// Where the page's footer starts in `page.lines` (lines.length: no footer). Only for pages with tables: a table
+// grows when its cells are filled in, and would push footer lines that are page text onto the next page.
+// A footer is in the bottom tenth of the page, below every table, with a clear gap above it.
+function footerStart(page) {
+  const { lines, tables = [], height } = page;
+  if (!tables.length) return lines.length;
+  const tablesEnd = Math.max(...tables.map((t) => t.y1));
+  const i = lines.findIndex((l, k) => l.y > height * 0.9 && l.y - l.size * LINE * WORD_BASELINE >= tablesEnd &&
+    (k === 0 || l.y - lines[k - 1].y >= 2 * l.size));
+  return i < 0 ? lines.length : i;
+}
 
-  // The page starts with its floating tables (1 pt spacers between them, or Word merges two tables in a row),
-  // then one tiny anchor paragraph that holds them and the background picture. A floating table must not sit
-  // in front of a text paragraph: Word lets that paragraph wrap beside the table and can drop its space before
-  // (a footer under a full-page table ended up squeezed next to it, or at the top of the page).
-  const headPt = Math.max(0, tables.length - 1) * SPACER_PT + ANCHOR_PT;
-
-  // Decide paragraph vs frame first, so we know which paragraph is the page's last one (it carries the section).
-  // Word moves text out of the way of a floating table, so a line that would touch one is pinned in a frame.
+// Paragraph or frame for each line, the first one measured from `top`. `tablesAt[i]`: tables held just above line i.
+// Word moves text out of the way of a floating table, so a line that would touch one is pinned in a frame.
+function placeLines(lines, tables, top, tablesAt = []) {
   let prevY = null, prevSpacing = 0;
-  const items = lines.map((line) => {
-    const top = line.y - WORD_BASELINE * line.size * LINE, bottom = top + line.size * LINE;
-    if (tables.some((t) => bottom > t.y0 && top < t.y1)) return { line, frame: true };
-    const { spacing, before } = placeLine(line.y, line.size, prevY, prevSpacing, headPt);
+  let held = 0; // height of the table anchors since the last paragraph
+  return lines.map((line, i) => {
+    held += (tablesAt[i]?.length || 0) * ANCHOR_PT;
+    const y0 = line.y - WORD_BASELINE * line.size * LINE, y1 = y0 + line.size * LINE;
+    if (tables.some((t) => y1 > t.y0 && y0 < t.y1)) return { line, frame: true };
+    const { spacing, before } = placeLine(line.y - held, line.size, prevY, prevSpacing, top);
     if (before < -0.5) return { line, frame: true };
     prevY = line.y;
     prevSpacing = spacing;
+    held = 0;
     return { line, spacing, before: Math.max(0, before) };
   });
-  const lastPara = items.findLastIndex((it) => !it.frame);
+}
 
-  // The gap above each line goes in the paragraph above as "space after", not in its own "space before":
-  // Word treats space before as part of the paragraph, so when it runs past a floating table Word moves the
-  // paragraph (beside the table, or below it and onto the next page).
-  const paras = items.flatMap((it, i) => (it.frame ? [] : [i]));
-  const after = (i) => { const next = paras.find((p) => p > i); return next === undefined ? 0 : items[next].before; };
-  let xml = tables.map((t) => tableXml(t, page)).join(SPACER) +
-    `<w:p><w:pPr><w:spacing w:before="0" w:after="${pt2twip(after(-1))}" w:line="${pt2twip(ANCHOR_PT)}" w:lineRule="exact"/>${lastPara < 0 ? pageSect : ''}</w:pPr>` +
-    `${bg}<w:r><w:rPr><w:sz w:val="2"/></w:rPr><w:t></w:t></w:r></w:p>`;
-  items.forEach((it, i) => {
-    if (it.frame) { xml += frameXml(it.line); return; }
-    const segs = it.line.segments;
-    const tabs = segs.length > 1
-      ? `<w:tabs>${segs.slice(1).map((s) => `<w:tab w:val="left" w:pos="${pt2twip(s.x - left)}"/>`).join('')}</w:tabs>` : '';
-    const runs = segs.map((seg, si) => (si ? '<w:r><w:tab/></w:r>' : '') + seg.runs.map((r) => runXml(r)).join('')).join('');
-    xml += `<w:p><w:pPr>${tabs}<w:spacing w:before="0" w:after="${pt2twip(after(i))}" w:line="${pt2twip(it.spacing)}" w:lineRule="exact"/>` +
-      `<w:ind w:left="${pt2twip(segs[0].x - left)}" w:right="0"/>${i === lastPara ? pageSect : ''}</w:pPr>${runs}</w:p>`;
+// One paragraph: a line of text, or (no `line`) an empty 1 pt anchor that holds a floating table or the page picture.
+// A table must never be held by a text paragraph: Word lets that paragraph wrap beside the table.
+function paraXml({ line, spacing = ANCHOR_PT, table = '', picture = '' }, left, after, sect) {
+  const segs = line?.segments || [];
+  const tabs = segs.length > 1
+    ? `<w:tabs>${segs.slice(1).map((s) => `<w:tab w:val="left" w:pos="${pt2twip(s.x - left)}"/>`).join('')}</w:tabs>` : '';
+  const runs = line
+    ? segs.map((seg, si) => (si ? '<w:r><w:tab/></w:r>' : '') + seg.runs.map((r) => runXml(r)).join('')).join('')
+    : '<w:r><w:rPr><w:sz w:val="2"/></w:rPr><w:t></w:t></w:r>';
+  return `${table}<w:p><w:pPr>${tabs}<w:spacing w:before="0" w:after="${pt2twip(after)}" w:line="${pt2twip(spacing)}" w:lineRule="exact"/>` +
+    `<w:ind w:left="${line ? pt2twip(segs[0].x - left) : 0}" w:right="0"/>${sect}</w:pPr>${picture}${runs}</w:p>`;
+}
+
+// Writes a page's (or footer's) paragraphs and frames in order; `sect` goes on the last paragraph.
+// The gap above each line goes in the paragraph above as "space after", not in its own "space before":
+// Word treats space before as part of the paragraph, so when it runs past a floating table Word moves the
+// paragraph (beside the table, or below it and onto the next page).
+function blocksXml(blocks, left, sect = '') {
+  const last = blocks.findLastIndex((b) => !b.frame);
+  // Frames after the paragraph that ends the section would land on the next page: put them before it.
+  const ordered = [...blocks.slice(0, last), ...blocks.slice(last + 1), blocks[last]];
+  return ordered.map((b, i) => (b.frame
+    ? frameXml(b.line)
+    : paraXml(b, left, ordered.slice(i + 1).find((n) => !n.frame)?.before || 0, b === blocks[last] ? sect : ''))).join('');
+}
+
+// The page's footer as a real Word footer: { xml, top, bottom } (pt from the page's top / bottom edge), or null.
+function layoutFooter(page, bgRelId, n) {
+  const lines = page.lines.slice(footerStart(page));
+  if (!lines.length) return null;
+  const top = lines[0].y - lines[0].size * LINE * WORD_BASELINE;
+  const items = placeLines(lines, [], top);
+  // Word draws footers under the page's own content: the page picture would hide the text, so cut it here.
+  if (bgRelId) items.find((it) => !it.frame).picture = backgroundXml(page, bgRelId, n, 10000 + n, top);
+  const last = items.findLast((it) => !it.frame);
+  return {
+    xml: blocksXml(items, layoutMargins(page).l),
+    top,
+    bottom: Math.max(0, page.height - last.line.y - (1 - WORD_BASELINE) * last.spacing),
+  };
+}
+
+// `footer`: from layoutFooter, plus its relId; null when no page of the document has one.
+function layoutPage(page, bgRelId, n, isLast, footer) {
+  const tables = page.tables || [];
+  const margins = layoutMargins(page);
+  if (footer?.xml) margins.b = page.height - footer.top;
+  const bg = bgRelId ? backgroundXml(page, bgRelId, n, n, 0, footer?.xml ? footer.top : page.height) : '';
+  const sect = sectPr(page, margins, footer);
+
+  // Text above a table comes before it: when the table grows onto another page, whatever follows it goes along.
+  const lines = page.lines.slice(0, footerStart(page));
+  const tablesAt = Array.from({ length: lines.length + 1 }, () => []);
+  for (const t of tables) tablesAt[lines.filter((l) => l.y <= t.y0).length].push(t);
+  const items = placeLines(lines, tables, ANCHOR_PT, tablesAt);
+  const blocks = [{ picture: bg }];
+  tablesAt.forEach((list, i) => {
+    for (const t of list) blocks.push({ table: tableXml(t, page) });
+    if (items[i]) blocks.push(items[i]);
   });
-  return xml;
+  return isLast ? blocksXml(blocks, margins.l) + sect : blocksXml(blocks, margins.l, sect);
 }
 
 // ---------- flow mode ----------
@@ -285,6 +334,11 @@ function flowPage(page, isLast) {
 export async function buildDocx(pages, mode = 'layout') {
   const zip = new JSZip();
   const docRels = [['rIdStyles', REL.styles, 'styles.xml'], ['rIdSettings', REL.settings, 'settings.xml']];
+  const parts = [];
+  // Word repeats the previous section's footer when a section has none, so one footer means one for every page.
+  const imgId = (i) => (pages[i].background ? `rIdImg${i + 1}` : null);
+  const footers = mode === 'layout' ? pages.map((p, i) => layoutFooter(p, imgId(i), i + 1)) : [];
+  const hasFooters = footers.some(Boolean);
   let body = '';
   pages.forEach((page, i) => {
     const isLast = i === pages.length - 1;
@@ -292,26 +346,34 @@ export async function buildDocx(pages, mode = 'layout') {
       body += flowPage(page, isLast);
       return;
     }
-    let relId = null;
-    if (page.background) {
-      relId = `rIdImg${i + 1}`;
-      const file = `media/page${i + 1}.${page.background.type}`;
-      zip.file(`word/${file}`, page.background.bytes);
-      docRels.push([relId, REL.image, file]);
+    const relId = imgId(i);
+    const image = relId && [relId, REL.image, `media/page${i + 1}.${page.background.type}`];
+    if (image) {
+      zip.file(`word/${image[2]}`, page.background.bytes);
+      docRels.push(image);
     }
-    body += layoutPage(page, relId, i + 1, isLast);
+    let footer = null;
+    if (hasFooters) {
+      const file = `footer${i + 1}.xml`;
+      footer = { ...footers[i], relId: `rIdFooter${i + 1}` };
+      zip.file(`word/${file}`, `${XML_HEAD}<w:ftr ${DOC_NS}>${footer.xml || SPACER}</w:ftr>`);
+      if (image && footer.xml) zip.file(`word/_rels/${file}.rels`, rels([image]));
+      docRels.push([footer.relId, REL.footer, file]);
+      parts.push([`/word/${file}`, 'application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml']);
+    }
+    body += layoutPage(page, relId, i + 1, isLast, footer);
   });
-  const last = pages.at(-1);
-  const lastMargins = mode === 'flow' ? flowMargins(last) : layoutMargins(last);
+  if (mode === 'flow') body += sectPr(pages.at(-1), flowMargins(pages.at(-1)));
 
   zip.file('[Content_Types].xml', contentTypes([
     ['/word/document.xml', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml'],
     ['/word/styles.xml', 'application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml'],
     ['/word/settings.xml', 'application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml'],
+    ...parts,
   ]));
   zip.file('_rels/.rels', rels([['rId1', REL.doc, 'word/document.xml']]));
   zip.file('word/_rels/document.xml.rels', rels(docRels));
-  zip.file('word/document.xml', `${XML_HEAD}<w:document ${DOC_NS}><w:body>${body}${sectPr(last, lastMargins)}</w:body></w:document>`);
+  zip.file('word/document.xml', `${XML_HEAD}<w:document ${DOC_NS}><w:body>${body}</w:body></w:document>`);
   zip.file('word/styles.xml', `${XML_HEAD}<w:styles xmlns:w="${NS.w}"><w:docDefaults>` +
     '<w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial" w:eastAsia="Arial"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="en-US"/></w:rPr></w:rPrDefault>' +
     '<w:pPrDefault><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault>' +
