@@ -42,6 +42,16 @@ function backgroundXml(page, relId, n) {
 // PDF -> DOCX -> Word's own PDF export).
 const LINE = 1.2;
 const WORD_BASELINE = 0.7975;
+const MIN_LINE = 0.8; // tightest line height (x font size) we shrink to before giving up and using a frame
+
+// Line height and space before for a paragraph whose baseline must land at `y`, below a line with baseline
+// `prevY` (null: the first line, measured from `top`). Lines packed tighter than LINE (a small footer) get a
+// shorter line instead of overlapping the one above. `before` < 0 means it can't fit even at MIN_LINE.
+function placeLine(y, size, prevY, prevSpacing, top = 0) {
+  const room = prevY === null ? y - top : y - prevY - (1 - WORD_BASELINE) * prevSpacing;
+  const spacing = Math.max(MIN_LINE * size, Math.min(LINE * size, room / WORD_BASELINE));
+  return { spacing, before: room - WORD_BASELINE * spacing };
+}
 
 // A line pinned at an absolute spot. Only used as a fallback (Word shows a frame's outline while you edit it).
 function frameXml(line, extraPPr = '') {
@@ -82,10 +92,7 @@ function cellParas(cell, empty) {
   }
   let prevY = null, prevSpacing = 0, xml = '';
   for (const line of cell.lines) {
-    const spacing = line.size * LINE;
-    const before = prevY === null
-      ? line.y - cell.y0 - WORD_BASELINE * spacing
-      : line.y - prevY - (1 - WORD_BASELINE) * prevSpacing - WORD_BASELINE * spacing;
+    const { spacing, before } = placeLine(line.y, line.size, prevY, prevSpacing, cell.y0);
     prevY = line.y;
     prevSpacing = spacing;
     const segs = line.segments;
@@ -158,12 +165,9 @@ function layoutPage(page, bgRelId, n, isLast) {
   // Word moves text out of the way of a floating table, so a line that would touch one is pinned in a frame.
   let prevY = null, prevSpacing = 0;
   const items = lines.map((line) => {
-    const spacing = line.size * LINE;
-    const top = line.y - WORD_BASELINE * spacing, bottom = top + spacing;
+    const top = line.y - WORD_BASELINE * line.size * LINE, bottom = top + line.size * LINE;
     if (tables.some((t) => bottom > t.y0 && top < t.y1)) return { line, frame: true };
-    const before = prevY === null
-      ? line.y - WORD_BASELINE * spacing
-      : line.y - prevY - (1 - WORD_BASELINE) * prevSpacing - WORD_BASELINE * spacing;
+    const { spacing, before } = placeLine(line.y, line.size, prevY, prevSpacing);
     if (before < -0.5) return { line, frame: true };
     prevY = line.y;
     prevSpacing = spacing;

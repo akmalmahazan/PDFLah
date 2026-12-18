@@ -33,6 +33,8 @@ fs.writeFileSync(fx('notimage.png'), 'hello');
   const p = d.addPage([400, 300]);
   p.drawText('Line one {braces} backslash café', { x: 20, y: 250, size: 12, font });
   p.drawText('Line two', { x: 20, y: 230, size: 12, font });
+  // A footer packed tighter than Word's usual line height (6 pt text, 6 pt apart), like a form's page footer.
+  ['Confidential-Internal', 'HQ HR - Application Form', 'Jan 2025'].forEach((s, i) => p.drawText(s, { x: 20, y: 40 - 6 * i, size: 6, font }));
   d.addPage([400, 300]).drawText('Second page text', { x: 20, y: 250, size: 12, font });
   fs.writeFileSync(fx('special.pdf'), await d.save());
 }
