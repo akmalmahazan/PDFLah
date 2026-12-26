@@ -29,7 +29,7 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== self.location.origin || req.headers.has('range')) return;
 
-  // Engine files (~240 MB): cache-first so they're downloaded once.
+  // Engine files (~75 MB): cache-first so they're downloaded once.
   if (/\/(wasm|dist)\//.test(url.pathname)) {
     e.respondWith(
       caches.open(ENGINE_CACHE).then(async (c) => {

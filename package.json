@@ -12,7 +12,7 @@
     "prebuild": "npm run copy-assets",
     "build": "vite build",
     "postbuild": "node scripts/check-size.mjs dist 100",
-    "build:full": "npm run copy-wasm && vite build --mode full --outDir dist-full && node scripts/check-size.mjs dist-full 1000",
+    "build:full": "npm run copy-wasm && vite build --mode full --outDir dist-full && node scripts/check-size.mjs dist-full 25",
     "preview": "vite preview",
     "preview:full": "vite preview --mode full --outDir dist-full",
     "test": "node tests/run.mjs",

@@ -100,9 +100,9 @@ async function getConverter(fonts) {
   if (converter && converter.fontKey === fontKey) return converter.promise;
 
   if (!window.crossOriginIsolated) {
-    throw new Error('Office conversion needs the COOP/COEP headers (cross-origin isolation). Use npm run dev:full / preview:full.');
+    throw new Error('Office conversion needs the COOP/COEP headers (cross-origin isolation). The host has to send them.');
   }
-  if (!userAgreed && !window.confirm('This downloads ~240 MB once (then it is cached). Continue?')) {
+  if (!userAgreed && !window.confirm('This downloads ~75 MB once (then it is cached). Continue?')) {
     throw new Error('Cancelled: the Office engine was not downloaded.');
   }
   userAgreed = true;

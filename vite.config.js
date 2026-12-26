@@ -1,9 +1,10 @@
 // Two flavours of the app:
-//   lite (default)      `npm run dev` / `npm run build`         -> no Office tools, small enough for Vercel free
+//   lite (default)      `npm run dev` / `npm run build`         -> no Office tools, ~6 MB
 //   full (Office tools) `npm run dev:full` / `npm run build:full` -> VITE_ENABLE_OFFICE=true (from .env.full)
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadEnv } from 'vite';
+import { cloudflareHeaders, writeEngine } from './scripts/engine-parts.mjs';
 
 const root = import.meta.dirname;
 const OFFICE_DIR = path.join(root, 'office-assets'); // filled by `node scripts/copy-assets.mjs --office`
@@ -18,7 +19,8 @@ const coi = {
 // `vite preview` serves the production build, so apply the exact per-path header rules from
 // vercel.json there too (incl. the CSPs). Dev gets no CSP: Vite's dev server needs
 // websockets and inline scripts for hot reload.
-const rules = JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8')).headers.map((r) => ({
+const vercelRules = JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8')).headers;
+const rules = vercelRules.map((r) => ({
   re: new RegExp(`^${r.source}$`),
   headers: r.headers,
 }));
@@ -46,11 +48,12 @@ function officeHtml(enabled) {
   };
 }
 
-// Serves (dev) or copies (build) office-assets/{wasm,dist} only when Office is enabled.
+// Serves (dev) office-assets/{wasm,dist} or writes them in parts (build), only when Office is enabled.
 // That's why the engine is not in public/: everything in public/ always ends up in the build.
 function officeAssets(enabled) {
   const MIME = { '.js': 'text/javascript', '.wasm': 'application/wasm', '.data': 'application/octet-stream' };
   let outDir;
+  let engineId;
   const requireAssets = () => {
     if (!fs.existsSync(path.join(OFFICE_DIR, 'wasm', 'soffice.wasm'))) {
       throw new Error('office-assets/ is missing: run `npm run copy-wasm` (build:full and dev:full do this for you).');
@@ -72,17 +75,25 @@ function officeAssets(enabled) {
         fs.createReadStream(file).pipe(res);
       });
     },
-    writeBundle() {
+    async writeBundle() {
       if (!enabled) return;
       requireAssets();
-      for (const d of ['wasm', 'dist']) fs.cpSync(path.join(OFFICE_DIR, d), path.join(outDir, d), { recursive: true });
+      engineId = await writeEngine(OFFICE_DIR, outDir);
+      fs.writeFileSync(path.join(outDir, '_headers'), cloudflareHeaders(vercelRules));
+    },
+    // A new engine build gets a new cache name, so nobody keeps an old loader with missing parts.
+    closeBundle() {
+      const swFile = path.join(outDir, 'sw.js');
+      if (!engineId || !fs.existsSync(swFile)) return;
+      fs.writeFileSync(swFile, fs.readFileSync(swFile, 'utf8').replace(/'pdflah-engine-[^']*'/, `'pdflah-engine-${engineId}'`));
     },
   };
 }
 
 // Writes the list of built app files into dist/sw.js so the service worker caches every tool on
 // install. Without it, a tool chunk that was never opened online (lazy import) is missing offline.
-// The Office engine (wasm/, dist/, ~240 MB) is left out: it's cached the first time it's used.
+// The Office engine (wasm/, dist/, ~75 MB) is left out: it's cached the first time it's used.
+// So are _headers and 404.html: the host uses them itself, and one failed download would break the install.
 let swOutDir;
 const swPrecache = {
   name: 'sw-precache',
@@ -95,7 +106,7 @@ const swPrecache = {
     const files = fs.readdirSync(out, { recursive: true, withFileTypes: true })
       .filter((d) => d.isFile())
       .map((d) => path.relative(out, path.join(d.parentPath, d.name)).split(path.sep).join('/'))
-      .filter((f) => f !== 'sw.js' && !/^(wasm|dist)\//.test(f))
+      .filter((f) => !['sw.js', '_headers', '404.html'].includes(f) && !/^(wasm|dist)\//.test(f))
       .sort();
     const version = String(files.join('|').split('').reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7) >>> 0);
     const sw = fs.readFileSync(swFile, 'utf8')

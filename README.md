@@ -55,12 +55,12 @@ text lands within ~0.1 pt of the original (two-column layout, header/footer, bul
 
 ## Two versions
 
-| | Lite (hosted) | Full (local) |
+| | Lite | Full |
 | --- | --- | --- |
 | PDF tools + editor | ✓ | ✓ |
 | PDF → Word / PowerPoint / Excel | ✓ | ✓ |
 | Office → PDF / other formats (LibreOffice WASM) | — (shows a note instead) | ✓ |
-| Size | ~6 MB, no file over 3 MB | ~243 MB (engine: 141 MB + 95 MB) |
+| Size | ~6 MB, no file over 3 MB | ~82 MB, no file over 20 MB (engine: 236 MB, sent as ~75 MB) |
 | Commands | `npm run dev` · `npm run build` · `npm run preview` | `npm run dev:full` · `npm run build:full` · `npm run preview:full` |
 | Output folder | `dist/` | `dist-full/` |
 
@@ -70,6 +70,8 @@ which loads it as `true` from `.env.full`. When it isn't `"true"`:
 - `src/tools/office.js` isn't bundled (it's loaded with a dynamic `import()` behind the flag),
 - the LibreOffice files are not served or copied. They live in `office-assets/` (not `public/`) and only get
   copied into the build by the `office-assets` plugin in `vite.config.js` when the flag is on.
+- In the build, `scripts/engine-parts.mjs` gzips the two huge engine files and cuts them into 20 MB parts, because
+  free hosts limit the file size. A small loader in front of the engine's worker joins them again in the browser.
 
 ## Run it
 
@@ -114,7 +116,7 @@ node tests/run.mjs --no-build          # test the existing dist/ without rebuild
 | --- | --- |
 | `tests/tables.test.mjs` | Quick logic tests (Node's built-in runner, no build or browser) for the table finder behind PDF → Word: grids, merged cells, filled boxes that aren't tables, text into the innermost table. `node --test tests/tables.test.mjs` |
 | `tests/e2e.mjs` | Every PDF tool and the editor (page numbers and watermark too, including rotated pages and non-Latin text); password-protected, 0-byte and fake (`.txt` renamed) PDFs show errors; the flatten regression (covered word not in `getTextContent()`); PDF → Word (both modes) / PowerPoint / Excel keep text, fonts, sizes, positions, page size, numbers, and escape markup-like text; ruled form tables become fillable Word tables; Any file → PDF combines PDFs, images, SVG, text and HTML and rejects binary, broken and unreadable files; a filename with HTML stays text; the right Office card/note for lite vs full; no requests to other origins; no CSP violations |
-| `tests/office.mjs` | Full only: DOCX → PDF / ODT / RTF, impossible combinations refused, broken files and fake fonts rejected, an extra real font restarts the engine, the 240 MB prompt, cross-origin isolation, Any file → PDF with Word + HTML + PDF (the HTML's script and outside picture never load), two conversions at once queue up |
+| `tests/office.mjs` | Full only: DOCX → PDF / ODT / RTF, impossible combinations refused, broken files and fake fonts rejected, an extra real font restarts the engine, the 75 MB prompt, cross-origin isolation, Any file → PDF with Word + HTML + PDF (the HTML's script and outside picture never load), two conversions at once queue up |
 | `tests/offline.mjs` | Service worker: reloads with the network off and runs merge, PDF → JPG, editor flatten, PDF → Word / Excel (and Office in full) |
 | `tests/fixtures/` | Small test files. `node tests/make-fixtures.mjs` regenerates most of them |
 | `tests/run.mjs` | Builds, starts `vite preview` with the production headers, runs the suites |
@@ -126,8 +128,8 @@ node tests/run.mjs --no-build          # test the existing dist/ without rebuild
   (huge pages are rendered at a lower resolution instead).
 - **Password-protected PDFs are not supported.** You get a clear error message.
 - **Page organizer:** max 500 pages (thumbnails use memory).
-- **Office conversion (full version only):** the first use downloads a **~240 MB** engine (you're asked first). It's cached after that.
-  The hosted lite version shows a note instead: use the local full version, or free desktop LibreOffice.
+- **Office conversion (full version only):** the first use downloads a **~75 MB** engine (you're asked first). It's cached after that.
+  The lite version shows a note instead: use the full version, or free desktop LibreOffice.
   The engine ships metric-compatible fonts (Carlito = Calibri, Caladea = Cambria, Liberation = Arial/Times/Courier, …),
   so line breaks match. For the exact look (or CJK), add the real font files in "Extra fonts" (on Windows they're in
   `C:\Windows\Fonts`). They stay in your browser like everything else.
@@ -159,6 +161,18 @@ node tests/run.mjs --no-build          # test the existing dist/ without rebuild
     which have no access to the page.
 - `Cross-Origin-Opener-Policy` / `Cross-Origin-Embedder-Policy` are required by the Office engine (SharedArrayBuffer).
 - Deploy with `npm ci` (lockfile) and run `npm audit` before releases.
+
+## Deploy the full version (Cloudflare Pages)
+
+Cloudflare Pages is free, with no traffic limit for static files and a maximum of 25 MB per file. In the Cloudflare
+dashboard, create a **Pages** project from the GitHub repo with these settings:
+
+- Build command: `npm run build:full`
+- Build output directory: `dist-full`
+
+The build fails if any file is over 25 MB. It also writes `dist-full/_headers`, Cloudflare's header format, from the
+rules in `vercel.json`, so change headers only there. `public/404.html` stops Cloudflare from answering a wrong
+address with the app itself.
 
 ## Deploy the lite version (Vercel)
 

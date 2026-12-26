@@ -1,5 +1,5 @@
 // Office converter test (full build only). Usage: node tests/office.mjs <url>
-// The first run downloads/compiles the ~240 MB engine, so it can take a minute or two.
+// The first run downloads/compiles the engine, so it can take a minute or two.
 import fs from 'node:fs';
 import { launch, fx, OUT, checker, watchNetwork, pageTexts, runTool, readZipEntry } from './helpers.mjs';
 
@@ -24,7 +24,7 @@ await page.setInputFiles('#office-file', fx('picture.docx'));
 await page.selectOption('#office-format', 'pdf');
 let t0 = Date.now();
 let f = await runTool(page, 'office-btn', 90000);
-ok(/240 MB/.test(dialog), 'asks before downloading the engine: ' + dialog);
+ok(/75 MB/.test(dialog), 'asks before downloading the engine: ' + dialog);
 ok(!!f && (await pageTexts(f))[0].includes('PICTURETEST'), `first conversion has a picture: done in ${secs(t0)}s, not stuck` + (f ? '' : ' -> ' + (await status())));
 
 // DOCX -> PDF

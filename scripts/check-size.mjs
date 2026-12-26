@@ -1,4 +1,4 @@
-// Lists the largest files of a build and fails if any is over the limit (Vercel Hobby: 100 MB per file).
+// Lists the largest files of a build and fails if any is over the limit (Vercel Hobby: 100 MB per file, Cloudflare Pages: 25 MB).
 // Usage: node scripts/check-size.mjs [dir] [limitMB]
 import fs from 'node:fs';
 import path from 'node:path';
@@ -26,7 +26,7 @@ for (const f of files.slice(0, 10)) console.log(`${mb(f.size)}  ${path.relative(
 
 const tooBig = files.filter((f) => f.size > limitMB * 1024 * 1024);
 if (tooBig.length) {
-  console.error(`\n✗ ${tooBig.length} file(s) over ${limitMB} MB: this build can't be deployed to Vercel Hobby.`);
+  console.error(`\n✗ ${tooBig.length} file(s) over ${limitMB} MB: too big for the free host.`);
   process.exit(1);
 }
 console.log(`\n✓ No file is over ${limitMB} MB.`);
